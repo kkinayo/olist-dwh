@@ -1,0 +1,207 @@
+Timing is on.
+Pager usage is off.
+=== A. Correlated subqueries ===
+                                                                                                    QUERY PLAN                                                                                                    
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ CTE Scan on seller_rev r (actual time=379.731..831.294 rows=1784 loops=1)
+   Buffers: shared hit=5422
+   CTE seller_rev
+     ->  HashAggregate (actual time=378.459..378.906 rows=1784 loops=1)
+           Group Key: oi.seller_id, s.seller_state
+           Batches: 1  Memory Usage: 1809kB
+           Buffers: shared hit=5422
+           ->  Hash Join (actual time=317.655..367.578 rows=50864 loops=1)
+                 Hash Cond: (oi.seller_id = s.seller_id)
+                 Buffers: shared hit=5422
+                 ->  Hash Join (actual time=17.681..57.132 rows=50864 loops=1)
+                       Hash Cond: (oi.order_id = o.order_id)
+                       Buffers: shared hit=5376
+                       ->  Seq Scan on order_items oi (actual time=0.008..8.494 rows=112650 loops=1)
+                             Buffers: shared hit=3024
+                       ->  Hash (actual time=17.434..17.434 rows=45101 loops=1)
+                             Buckets: 65536  Batches: 1  Memory Usage: 3375kB
+                             Buffers: shared hit=2352
+                             ->  Seq Scan on orders o (actual time=0.018..8.760 rows=45101 loops=1)
+                                   Filter: ((order_purchase_timestamp >= '2017-01-01 00:00:00'::timestamp without time zone) AND (order_purchase_timestamp < '2018-01-01 00:00:00'::timestamp without time zone))
+                                   Rows Removed by Filter: 54340
+                                   Buffers: shared hit=2352
+                 ->  Hash (actual time=299.937..299.938 rows=3095 loops=1)
+                       Buckets: 4096  Batches: 1  Memory Usage: 238kB
+                       Buffers: shared hit=46
+                       ->  Seq Scan on sellers s (actual time=299.155..299.509 rows=3095 loops=1)
+                             Buffers: shared hit=46
+   SubPlan 2
+     ->  Aggregate (actual time=0.116..0.116 rows=1 loops=1784)
+           ->  CTE Scan on seller_rev r2 (actual time=0.004..0.103 rows=342 loops=1784)
+                 Filter: ((revenue > r.revenue) AND (seller_state = r.seller_state))
+                 Rows Removed by Filter: 1442
+   SubPlan 3
+     ->  Aggregate (actual time=0.137..0.137 rows=1 loops=1784)
+           ->  CTE Scan on seller_rev r3 (actual time=0.001..0.107 rows=685 loops=1784)
+                 Filter: (seller_state = r.seller_state)
+                 Rows Removed by Filter: 1099
+ Planning:
+   Buffers: shared hit=242 read=1
+ Planning Time: 1.016 ms
+ Execution Time: 848.677 ms
+(41 rows)
+
+Time: 850.694 ms
+=== B. Window functions ===
+                                                                                                            QUERY PLAN                                                                                                            
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ WindowAgg (actual time=78.913..80.940 rows=1784 loops=1)
+   Buffers: shared hit=5428
+   ->  WindowAgg (actual time=78.895..80.021 rows=1784 loops=1)
+         Buffers: shared hit=5428
+         ->  Sort (actual time=78.889..79.007 rows=1784 loops=1)
+               Sort Key: seller_rev.seller_state, seller_rev.revenue DESC
+               Sort Method: quicksort  Memory: 188kB
+               Buffers: shared hit=5428
+               ->  Subquery Scan on seller_rev (actual time=76.795..77.368 rows=1784 loops=1)
+                     Buffers: shared hit=5422
+                     ->  HashAggregate (actual time=76.794..77.218 rows=1784 loops=1)
+                           Group Key: oi.seller_id, s.seller_state
+                           Batches: 1  Memory Usage: 1809kB
+                           Buffers: shared hit=5422
+                           ->  Hash Join (actual time=16.467..65.625 rows=50864 loops=1)
+                                 Hash Cond: (oi.seller_id = s.seller_id)
+                                 Buffers: shared hit=5422
+                                 ->  Hash Join (actual time=15.856..55.136 rows=50864 loops=1)
+                                       Hash Cond: (oi.order_id = o.order_id)
+                                       Buffers: shared hit=5376
+                                       ->  Seq Scan on order_items oi (actual time=0.003..6.835 rows=112650 loops=1)
+                                             Buffers: shared hit=3024
+                                       ->  Hash (actual time=15.809..15.810 rows=45101 loops=1)
+                                             Buckets: 65536  Batches: 1  Memory Usage: 3375kB
+                                             Buffers: shared hit=2352
+                                             ->  Seq Scan on orders o (actual time=0.004..8.894 rows=45101 loops=1)
+                                                   Filter: ((order_purchase_timestamp >= '2017-01-01 00:00:00'::timestamp without time zone) AND (order_purchase_timestamp < '2018-01-01 00:00:00'::timestamp without time zone))
+                                                   Rows Removed by Filter: 54340
+                                                   Buffers: shared hit=2352
+                                 ->  Hash (actual time=0.602..0.603 rows=3095 loops=1)
+                                       Buckets: 4096  Batches: 1  Memory Usage: 238kB
+                                       Buffers: shared hit=46
+                                       ->  Seq Scan on sellers s (actual time=0.009..0.259 rows=3095 loops=1)
+                                             Buffers: shared hit=46
+ Planning:
+   Buffers: shared hit=35
+ Planning Time: 0.436 ms
+ Execution Time: 81.706 ms
+(38 rows)
+
+Time: 82.660 ms
+=== A2. Correlated subqueries, JIT off ===
+SET
+Time: 0.108 ms
+                                                                                                    QUERY PLAN                                                                                                    
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ CTE Scan on seller_rev r (actual time=106.314..594.479 rows=1784 loops=1)
+   Buffers: shared hit=5422
+   CTE seller_rev
+     ->  HashAggregate (actual time=105.363..105.682 rows=1784 loops=1)
+           Group Key: oi.seller_id, s.seller_state
+           Batches: 1  Memory Usage: 1809kB
+           Buffers: shared hit=5422
+           ->  Hash Join (actual time=26.330..89.291 rows=50864 loops=1)
+                 Hash Cond: (oi.seller_id = s.seller_id)
+                 Buffers: shared hit=5422
+                 ->  Hash Join (actual time=25.254..74.738 rows=50864 loops=1)
+                       Hash Cond: (oi.order_id = o.order_id)
+                       Buffers: shared hit=5376
+                       ->  Seq Scan on order_items oi (actual time=0.004..8.495 rows=112650 loops=1)
+                             Buffers: shared hit=3024
+                       ->  Hash (actual time=24.971..24.971 rows=45101 loops=1)
+                             Buckets: 65536  Batches: 1  Memory Usage: 3375kB
+                             Buffers: shared hit=2352
+                             ->  Seq Scan on orders o (actual time=0.007..13.499 rows=45101 loops=1)
+                                   Filter: ((order_purchase_timestamp >= '2017-01-01 00:00:00'::timestamp without time zone) AND (order_purchase_timestamp < '2018-01-01 00:00:00'::timestamp without time zone))
+                                   Rows Removed by Filter: 54340
+                                   Buffers: shared hit=2352
+                 ->  Hash (actual time=1.058..1.059 rows=3095 loops=1)
+                       Buckets: 4096  Batches: 1  Memory Usage: 238kB
+                       Buffers: shared hit=46
+                       ->  Seq Scan on sellers s (actual time=0.011..0.421 rows=3095 loops=1)
+                             Buffers: shared hit=46
+   SubPlan 2
+     ->  Aggregate (actual time=0.124..0.124 rows=1 loops=1784)
+           ->  CTE Scan on seller_rev r2 (actual time=0.004..0.110 rows=342 loops=1784)
+                 Filter: ((revenue > r.revenue) AND (seller_state = r.seller_state))
+                 Rows Removed by Filter: 1442
+   SubPlan 3
+     ->  Aggregate (actual time=0.150..0.150 rows=1 loops=1784)
+           ->  CTE Scan on seller_rev r3 (actual time=0.001..0.116 rows=685 loops=1784)
+                 Filter: (seller_state = r.seller_state)
+                 Rows Removed by Filter: 1099
+ Planning:
+   Buffers: shared hit=25
+ Planning Time: 0.351 ms
+ Execution Time: 595.682 ms
+(41 rows)
+
+Time: 596.442 ms
+RESET
+Time: 0.112 ms
+=== C1. One month, no index on order_purchase_timestamp ===
+DROP INDEX
+Time: 7.107 ms
+                                                                                                   QUERY PLAN                                                                                                   
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize Aggregate (actual time=23.308..27.091 rows=1 loops=1)
+   Buffers: shared hit=5460
+   ->  Gather (actual time=23.161..27.085 rows=2 loops=1)
+         Workers Planned: 1
+         Workers Launched: 1
+         Buffers: shared hit=5460
+         ->  Partial Aggregate (actual time=15.455..15.457 rows=1 loops=2)
+               Buffers: shared hit=5460
+               ->  Parallel Hash Join (actual time=4.268..15.239 rows=4104 loops=2)
+                     Hash Cond: (oi.order_id = o.order_id)
+                     Buffers: shared hit=5460
+                     ->  Parallel Seq Scan on order_items oi (actual time=0.006..3.678 rows=56325 loops=2)
+                           Buffers: shared hit=3024
+                     ->  Parallel Hash (actual time=4.002..4.003 rows=3634 loops=2)
+                           Buckets: 8192  Batches: 1  Memory Usage: 608kB
+                           Buffers: shared hit=2352
+                           ->  Parallel Seq Scan on orders o (actual time=0.007..6.882 rows=7269 loops=1)
+                                 Filter: ((order_purchase_timestamp >= '2018-01-01 00:00:00'::timestamp without time zone) AND (order_purchase_timestamp < '2018-02-01 00:00:00'::timestamp without time zone))
+                                 Rows Removed by Filter: 92172
+                                 Buffers: shared hit=2352
+ Planning:
+   Buffers: shared hit=25
+ Planning Time: 0.247 ms
+ Execution Time: 27.135 ms
+(24 rows)
+
+Time: 27.754 ms
+=== C2. One month, with index ===
+CREATE INDEX
+Time: 50.421 ms
+ANALYZE
+Time: 126.883 ms
+                                                                                                  QUERY PLAN                                                                                                  
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=23.822..23.825 rows=1 loops=1)
+   Buffers: shared hit=5255 read=21
+   ->  Hash Join (actual time=3.762..23.403 rows=8208 loops=1)
+         Hash Cond: (oi.order_id = o.order_id)
+         Buffers: shared hit=5255 read=21
+         ->  Seq Scan on order_items oi (actual time=0.004..6.021 rows=112650 loops=1)
+               Buffers: shared hit=3024
+         ->  Hash (actual time=3.744..3.746 rows=7269 loops=1)
+               Buckets: 8192  Batches: 1  Memory Usage: 526kB
+               Buffers: shared hit=2231 read=21
+               ->  Bitmap Heap Scan on orders o (actual time=0.825..2.929 rows=7269 loops=1)
+                     Recheck Cond: ((order_purchase_timestamp >= '2018-01-01 00:00:00'::timestamp without time zone) AND (order_purchase_timestamp < '2018-02-01 00:00:00'::timestamp without time zone))
+                     Heap Blocks: exact=2231
+                     Buffers: shared hit=2231 read=21
+                     ->  Bitmap Index Scan on ix_orders_purchase_ts (actual time=0.619..0.620 rows=7269 loops=1)
+                           Index Cond: ((order_purchase_timestamp >= '2018-01-01 00:00:00'::timestamp without time zone) AND (order_purchase_timestamp < '2018-02-01 00:00:00'::timestamp without time zone))
+                           Buffers: shared read=21
+ Planning:
+   Buffers: shared hit=26 read=1
+ Planning Time: 0.423 ms
+ Execution Time: 23.867 ms
+(21 rows)
+
+Time: 24.651 ms

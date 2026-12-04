@@ -3,8 +3,8 @@
 What it does for every table:
   1. reads the CSV with pandas (explicit types for zip codes and dates);
   2. light cleaning: trims text, turns empty strings into NULL, drops exact duplicate rows;
-  3. replaces the table atomically: DROP + CREATE + COPY run in ONE transaction,
-     so a reader never sees a half-loaded table (DDL is transactional in PostgreSQL);
+  3. replaces the data atomically: CREATE (first run) or TRUNCATE (next runs) + COPY in ONE transaction,
+     so a reader never sees a half-loaded table. Not DROP: dbt staging views depend on raw tables;
   4. checks: rows in the table == rows in the cleaned DataFrame, and duplicates by the business key;
   5. adds a primary key when the key is clean, and writes one row per table into raw.load_audit.
 
@@ -181,19 +181,38 @@ def load_table(engine, run_id: str, table: str, cfg: dict, data_dir: Path) -> bo
     df["_loaded_at"] = pd.Timestamp.now(tz="UTC").tz_localize(None)
 
     status, message = "OK", None
-    with engine.begin() as conn:  # one transaction: drop + create + copy + checks
-        conn.execute(text(f"drop table if exists raw.{table}"))
-        df.head(0).to_sql(table, conn, schema="raw", index=False)  # pandas creates the DDL from dtypes
+    with engine.begin() as conn:  # one transaction: (create | truncate) + copy + checks
+        exists = conn.execute(text("select to_regclass(:t)"), {"t": f"raw.{table}"}).scalar() is not None
+        if exists:
+            # DROP is not possible here: dbt staging views depend on raw tables.
+            # TRUNCATE is transactional too: readers wait for the commit instead of seeing an empty table.
+            current_cols = conn.execute(
+                text(
+                    """select column_name from information_schema.columns
+                       where table_schema = 'raw' and table_name = :t order by ordinal_position"""
+                ),
+                {"t": table},
+            ).scalars().all()
+            if list(current_cols) != list(df.columns):
+                raise RuntimeError(
+                    f"raw.{table}: source columns changed {list(df.columns)} vs table {list(current_cols)}; "
+                    "review the change and migrate the table by hand"
+                )
+            conn.execute(text(f"truncate table raw.{table}"))
+        else:
+            df.head(0).to_sql(table, conn, schema="raw", index=False)  # pandas creates the DDL from dtypes
+
+        # with a primary key in place, a duplicate key fails the COPY and the whole transaction rolls back
         copy_dataframe(conn, df, table)
 
         loaded = conn.execute(text(f"select count(*) from raw.{table}")).scalar_one()
         if loaded != len(df):
             raise RuntimeError(f"raw.{table}: loaded {loaded} rows, expected {len(df)}")
 
-        if key and key_dups == 0:
+        if not exists and key and key_dups == 0:
             pk_cols = ", ".join(key)
             conn.execute(text(f"alter table raw.{table} add primary key ({pk_cols})"))
-        elif key:
+        elif key and key_dups:
             status = "WARN"
             message = f"{key_dups} duplicate business keys ({', '.join(key)}), primary key not created"
 
