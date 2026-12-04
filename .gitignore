@@ -23,3 +23,4 @@ airflow/logs/
 *.pbix.bak
 ~$*
 dbt/.user.yml
+.playwright-mcp/

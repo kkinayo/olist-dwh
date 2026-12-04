@@ -1,0 +1,79 @@
+// Measures for the Olist dashboard. Create them in a table "_Measures".
+// "Valid" orders = everything except canceled / unavailable.
+
+Revenue =
+CALCULATE (
+    SUM ( fact_orders[order_total] ),
+    NOT fact_orders[order_status] IN { "canceled", "unavailable" }
+)
+
+Orders =
+CALCULATE (
+    DISTINCTCOUNT ( fact_orders[order_id] ),
+    NOT fact_orders[order_status] IN { "canceled", "unavailable" }
+)
+
+AOV =
+DIVIDE ( [Revenue], [Orders] )
+
+// Real people, not customer_id: Olist creates a new customer_id for every order
+Customers =
+CALCULATE (
+    DISTINCTCOUNT ( dim_customer[customer_unique_id] ),
+    FILTER ( fact_orders, NOT fact_orders[order_status] IN { "canceled", "unavailable" } )
+)
+
+// Share of customers with 2+ valid orders in the current filter context
+Repeat Customer Rate =
+VAR PerCustomer =
+    ADDCOLUMNS (
+        SUMMARIZE (
+            FILTER ( fact_orders, NOT fact_orders[order_status] IN { "canceled", "unavailable" } ),
+            dim_customer[customer_unique_id]
+        ),
+        "@orders", CALCULATE ( DISTINCTCOUNT ( fact_orders[order_id] ) )
+    )
+RETURN
+    DIVIDE ( COUNTROWS ( FILTER ( PerCustomer, [@orders] >= 2 ) ), COUNTROWS ( PerCustomer ) )
+
+// Delivered later than the estimated date, out of delivered orders
+Late Delivery % =
+DIVIDE (
+    CALCULATE (
+        COUNTROWS ( fact_orders ),
+        fact_orders[is_late] = TRUE (),
+        NOT fact_orders[order_status] IN { "canceled", "unavailable" }
+    ),
+    CALCULATE (
+        COUNTROWS ( fact_orders ),
+        NOT ISBLANK ( fact_orders[is_late] ),
+        NOT fact_orders[order_status] IN { "canceled", "unavailable" }
+    )
+)
+
+Avg Delivery Days =
+CALCULATE (
+    AVERAGE ( fact_orders[delivery_days] ),
+    NOT fact_orders[order_status] IN { "canceled", "unavailable" }
+)
+
+Avg Review Score =
+CALCULATE (
+    AVERAGE ( fact_orders[review_score] ),
+    NOT fact_orders[order_status] IN { "canceled", "unavailable" }
+)
+
+// Item revenue for product / seller visuals (fact_order_items grain)
+Item Revenue =
+CALCULATE (
+    SUM ( fact_order_items[price] ),
+    NOT fact_order_items[order_status] IN { "canceled", "unavailable" }
+)
+
+Payment Value =
+SUM ( fact_payments[payment_value] )
+
+// Needs dim_date marked as a date table
+Revenue MoM % =
+VAR PrevMonth = CALCULATE ( [Revenue], DATEADD ( dim_date[date_day], -1, MONTH ) )
+RETURN DIVIDE ( [Revenue] - PrevMonth, PrevMonth )
