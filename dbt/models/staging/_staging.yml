@@ -1,0 +1,72 @@
+version: 2
+
+models:
+  - name: stg_customers
+    description: Customers, 1:1 with raw.customers. City in Title Case, state in upper case.
+    columns:
+      - name: customer_id
+        tests: [unique, not_null]
+
+  - name: stg_orders
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: customer_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_customers')
+              field: customer_id
+      - name: order_status
+        tests:
+          - accepted_values:
+              values: [created, approved, invoiced, processing, shipped, delivered, canceled, unavailable]
+
+  - name: stg_order_items
+    columns:
+      - name: order_item_key
+        description: Composite key order_id-order_item_id.
+        tests: [unique, not_null]
+      - name: price
+        tests: [not_null, non_negative]
+      - name: freight_value
+        tests: [not_null, non_negative]
+
+  - name: stg_payments
+    columns:
+      - name: payment_key
+        tests: [unique, not_null]
+      - name: payment_type
+        tests:
+          - accepted_values:
+              values: [credit_card, boleto, voucher, debit_card, not_defined]
+      - name: payment_value
+        tests: [not_null, non_negative]
+
+  - name: stg_reviews
+    columns:
+      - name: review_score
+        tests:
+          - accepted_values:
+              values: [1, 2, 3, 4, 5]
+              quote: false
+
+  - name: stg_products
+    columns:
+      - name: product_id
+        tests: [unique, not_null]
+
+  - name: stg_sellers
+    columns:
+      - name: seller_id
+        tests: [unique, not_null]
+
+  - name: stg_category_translation
+    columns:
+      - name: category_name_pt
+        tests: [unique, not_null]
+
+  - name: stg_geolocation
+    columns:
+      - name: zip_code_prefix
+        tests: [unique, not_null]

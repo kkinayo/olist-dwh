@@ -1,0 +1,25 @@
+# Full Kaggle dataset: download it yourself (see README); the small sample in data/sample is committed
+data/raw/
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# dbt
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+logs/
+
+# Airflow
+airflow/logs/
+
+# Local env
+.env
+
+# Power BI temp
+*.pbix.bak
+~$*
+dbt/.user.yml

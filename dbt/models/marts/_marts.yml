@@ -1,0 +1,101 @@
+version: 2
+
+models:
+  - name: dim_date
+    description: Calendar 2016-2019, one row per day.
+    columns:
+      - name: date_key
+        description: YYYYMMDD as integer.
+        tests: [unique, not_null]
+
+  - name: dim_customer
+    description: Current version of each customer, from the SCD2 snapshot (snapshots.customers_snapshot).
+    columns:
+      - name: customer_id
+        tests: [unique, not_null]
+      - name: customer_unique_id
+        description: The real person. One person can have several customer_id (Olist issues one per order).
+        tests: [not_null]
+
+  - name: dim_customer_history
+    description: SCD Type 2 history of customer addresses (valid_from / valid_to / is_current).
+    columns:
+      - name: customer_version_key
+        tests: [unique, not_null]
+
+  - name: dim_product
+    columns:
+      - name: product_id
+        tests: [unique, not_null]
+
+  - name: dim_seller
+    columns:
+      - name: seller_id
+        tests: [unique, not_null]
+
+  - name: fact_orders
+    description: One row per order. Incremental model (delete+insert by order_id with a lookback window).
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: customer_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_customer')
+              field: customer_id
+      - name: purchase_date_key
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_date')
+              field: date_key
+      - name: order_total
+        description: Sum of item prices + freight.
+        tests: [non_negative]
+      - name: paid_amount
+        description: Sum of all payments of the order.
+        tests: [non_negative]
+      - name: review_score
+        description: Average review score of the order (1-5), null if no review.
+
+  - name: fact_order_items
+    description: One row per order item.
+    columns:
+      - name: order_item_key
+        tests: [unique, not_null]
+      - name: order_id
+        tests:
+          - relationships:
+              to: ref('fact_orders')
+              field: order_id
+      - name: product_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_product')
+              field: product_id
+      - name: seller_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_seller')
+              field: seller_id
+      - name: purchase_date_key
+        tests:
+          - relationships:
+              to: ref('dim_date')
+              field: date_key
+
+  - name: fact_payments
+    description: One row per payment.
+    columns:
+      - name: payment_key
+        tests: [unique, not_null]
+      - name: order_id
+        tests:
+          - relationships:
+              to: ref('fact_orders')
+              field: order_id
+      - name: payment_value
+        tests: [non_negative]

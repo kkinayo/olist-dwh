@@ -1,0 +1,14 @@
+# Connection comes from environment variables: the same file works in compose, Airflow and CI.
+# Defaults point to the compose Postgres published on localhost:5433.
+olist_dwh:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('PGHOST', 'localhost') }}"
+      port: "{{ env_var('PGPORT', '5433') | as_number }}"
+      user: "{{ env_var('PGUSER', 'dwh') }}"
+      password: "{{ env_var('PGPASSWORD', 'dwh') }}"
+      dbname: "{{ env_var('PGDATABASE', 'olist') }}"
+      schema: analytics
+      threads: 4

@@ -1,0 +1,76 @@
+# CI: on every pull request (and push to main) load the sample data into a fresh Postgres
+# and run `dbt build` (models + snapshot + all tests). Red build = do not merge.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dbt-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dwh
+          POSTGRES_PASSWORD: dwh
+          POSTGRES_DB: olist
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dwh -d olist"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: dwh
+      PGPASSWORD: dwh
+      PGDATABASE: olist
+      DBT_PROFILES_DIR: ${{ github.workspace }}/dbt
+      DATA_DIR: ${{ github.workspace }}/data/sample
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Load raw data (sample)
+        run: python loader/load_raw.py
+
+      - name: dbt debug
+        run: dbt debug --project-dir dbt
+
+      - name: dbt build
+        run: dbt build --project-dir dbt
+
+      - name: dbt source freshness
+        run: dbt source freshness --project-dir dbt
+
+      - name: Upload dbt artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-target
+          path: |
+            dbt/target/run_results.json
+            dbt/target/manifest.json
+            dbt/logs/
+          retention-days: 7

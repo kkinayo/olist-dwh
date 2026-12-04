@@ -1,0 +1,26 @@
+name: olist_dwh
+version: "1.0.0"
+config-version: 2
+profile: olist_dwh
+
+model-paths: ["models"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # incremental fact_orders re-reads the last N days: late status changes and deliveries land there
+  orders_lookback_days: 30
+  # payments vs order total: differences below this many BRL are rounding, not errors
+  payment_tolerance_brl: 1.00
+
+models:
+  olist_dwh:
+    staging:
+      +schema: staging
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table

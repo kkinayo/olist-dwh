@@ -1,0 +1,34 @@
+version: 2
+
+sources:
+  - name: olist
+    schema: raw
+    description: Olist CSV files loaded as is by loader/load_raw.py (full reload every run).
+    loaded_at_field: _loaded_at
+    freshness:  # dbt source freshness: the daily load must not be older than 2 days
+      warn_after: {count: 1, period: day}
+      error_after: {count: 2, period: day}
+    tables:
+      - name: customers
+        description: One row per customer_id. The same person can have several customer_id (one per order); customer_unique_id identifies the person.
+        columns:
+          - name: customer_id
+            tests: [unique, not_null]
+      - name: orders
+        columns:
+          - name: order_id
+            tests: [unique, not_null]
+      - name: order_items
+      - name: order_payments
+      - name: order_reviews
+      - name: products
+        columns:
+          - name: product_id
+            tests: [unique, not_null]
+      - name: sellers
+        columns:
+          - name: seller_id
+            tests: [unique, not_null]
+      - name: product_category_translation
+      - name: geolocation
+        description: Several lat/lng points per zip code prefix; contains many exact duplicates in the original file.

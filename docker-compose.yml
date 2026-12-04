@@ -1,0 +1,97 @@
+# docker compose up  ->  Postgres  ->  load raw (Python)  ->  dbt build  ->  dbt docs (:8081)
+#                      + Airflow (:8080) with the daily DAG load -> dbt snapshot -> dbt run -> dbt test
+name: olist-dwh
+
+x-pg-env: &pg-env
+  PGHOST: postgres
+  PGPORT: "5432"
+  PGUSER: dwh
+  PGPASSWORD: dwh
+  PGDATABASE: olist
+
+x-pipeline: &pipeline
+  build:
+    context: .
+    dockerfile: docker/pipeline.Dockerfile
+  image: olist-dwh/pipeline:latest
+  working_dir: /app
+  volumes:
+    - ./:/app
+  environment:
+    <<: *pg-env
+    DBT_PROFILES_DIR: /app/dbt
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: dwh
+      POSTGRES_PASSWORD: dwh
+      POSTGRES_DB: olist
+    ports:
+      - "5433:5432"   # 5433 on the host: a local PostgreSQL may already use 5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/init:/docker-entrypoint-initdb.d:ro
+      - ./sql:/sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dwh -d olist"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  loader:
+    <<: *pipeline
+    command: ["python", "loader/load_raw.py"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dbt:
+    <<: *pipeline
+    command: ["dbt", "build", "--project-dir", "dbt"]
+    depends_on:
+      loader:
+        condition: service_completed_successfully
+
+  dbt-docs:
+    <<: *pipeline
+    command: ["bash", "-c", "dbt docs generate --project-dir dbt && cd dbt/target && python -m http.server 8081"]
+    ports:
+      - "8081:8081"
+    depends_on:
+      dbt:
+        condition: service_completed_successfully
+
+  airflow:
+    build:
+      context: .
+      dockerfile: docker/airflow.Dockerfile
+    image: olist-dwh/airflow:latest
+    command: >
+      bash -c "airflow db migrate &&
+               (airflow users create --username admin --password admin --firstname Admin --lastname User
+                 --role Admin --email admin@example.com || true) &&
+               airflow standalone"
+    environment:
+      <<: *pg-env
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "True"
+      PIPELINE_BIN: /home/airflow/pipeline-venv/bin
+      PROJECT_DIR: /opt/project
+      DBT_PROFILES_DIR: /opt/project/dbt
+      DBT_TARGET_PATH: /tmp/dbt-target   # do not clash with the dbt service writing dbt/target
+      DBT_LOG_PATH: /tmp/dbt-logs
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./loader:/opt/project/loader:ro
+      - ./data:/opt/project/data:ro
+      - ./dbt:/opt/project/dbt
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
