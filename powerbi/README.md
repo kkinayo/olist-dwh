@@ -38,18 +38,25 @@ Create an empty table `_Measures` (Enter data → OK) and add the measures from 
 
 ## 4. Pages
 
-**Page 1 "Sales overview"**
-- Cards: Revenue, Orders, AOV, Customers, Repeat Customer Rate
-- Line chart: Revenue by `dim_date[year_month]` (2017-01 .. 2018-08)
-- Bar chart: Revenue (items) by `dim_product[category_name]`, top 10 (Filters → Top N)
-- Map / filled map: Revenue by `dim_customer[state]`
-- Slicer: `dim_date[year]`
+Both pages share a `dim_date[year]` slicer (synced).
 
-**Page 2 "Delivery & satisfaction"**
-- Cards: Late Delivery %, Avg Delivery Days, Avg Review Score
-- Column chart: Late Delivery % by `dim_customer[state]`
-- Scatter / table: Avg Delivery Days vs Avg Review Score by state (late orders get lower scores)
+**Page 1 "Sales overview"** ([screenshot](../docs/img/powerbi-sales.png))
+- Cards: AOV, Repeat Customer Rate, Revenue, Late Delivery %, Customers, Orders
+- Line chart: Revenue by `dim_date[year_month]` (axis sorted by `year_month`, not by value)
+- Bar chart: Item Revenue by `dim_product[category_name]`, top 10 (Filters → Top N by Item Revenue)
+- Column chart: Revenue by `dim_customer[state]`
 - Donut: Payment Value by `fact_payments[payment_type]`
+
+**Page 2 "Delivery & satisfaction"** ([screenshot](../docs/img/powerbi-delivery.png))
+- Cards: Orders, Late Delivery %, Avg Delivery Days, Avg Review Score
+- Column chart: Avg Review Score by `fact_orders[is_late]` (blank = not delivered yet, filtered out): **4.29 on time vs 2.27 late**
+- Column chart: Late Delivery % by `dim_customer[state]`
+- Line chart: Avg Delivery Days by `dim_date[year_month]`
+
+The donut total (16.01M) is higher than Revenue (15.74M) on purpose: Payment Value counts every payment,
+including canceled orders and installment interest; Revenue is items + freight of valid orders only.
+
+Report locale: File → Options → Current file → Regional settings → English (United States).
 
 ## 5. Cross-check with SQL (all years, no filters)
 
@@ -64,4 +71,4 @@ Create an empty table `_Measures` (Enter data → OK) and add the measures from 
 | Avg Delivery Days | 12.56 |
 | Avg Review Score | 4.12 |
 
-SQL used: see the "BI cross-check" query in the root README.
+The values were cross-checked with SQL queries against `marts` while building the report.

@@ -27,7 +27,7 @@ flowchart LR
 | snapshots | [`dbt/snapshots`](dbt/snapshots/customers_snapshot.sql) | SCD Type 2 of customer address (`check` strategy) |
 | marts | [`dbt/models/marts`](dbt/models/marts) | `fact_orders` (incremental), `fact_order_items`, `fact_payments`, `dim_customer`, `dim_customer_history`, `dim_product`, `dim_seller`, `dim_date` |
 | reporting | [`sql/plpgsql`](sql/plpgsql) | a T-SQL reporting procedure rewritten in PL/pgSQL + `EXPLAIN ANALYZE` comparison |
-| BI | [`powerbi`](powerbi) | Power BI Desktop, star model, DAX measures |
+| BI | [`powerbi`](powerbi) | Power BI Desktop (Import), star model, DAX measures, 2 report pages |
 
 ### Star schema
 
@@ -111,7 +111,13 @@ Airflow DAG run:
 
 ![Airflow DAG](docs/img/airflow-dag.png)
 
-Power BI: see [`powerbi/`](powerbi) and `docs/img/powerbi-*.png`.
+Power BI, page 1 "Sales overview" ([`olist_dashboard.pbix`](powerbi/olist_dashboard.pbix), build guide and DAX in [`powerbi/`](powerbi)):
+
+![Power BI sales overview](docs/img/powerbi-sales.png)
+
+Power BI, page 2 "Delivery & satisfaction": late orders get an average review of **2.27** vs **4.29** on time.
+
+![Power BI delivery and satisfaction](docs/img/powerbi-delivery.png)
 
 ## Design decisions
 

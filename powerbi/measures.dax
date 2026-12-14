@@ -31,7 +31,11 @@ VAR PerCustomer =
             FILTER ( fact_orders, NOT fact_orders[order_status] IN { "canceled", "unavailable" } ),
             dim_customer[customer_unique_id]
         ),
-        "@orders", CALCULATE ( DISTINCTCOUNT ( fact_orders[order_id] ) )
+        // repeat the status filter: CALCULATE here replaces the outer FILTER context
+        "@orders", CALCULATE (
+            DISTINCTCOUNT ( fact_orders[order_id] ),
+            NOT fact_orders[order_status] IN { "canceled", "unavailable" }
+        )
     )
 RETURN
     DIVIDE ( COUNTROWS ( FILTER ( PerCustomer, [@orders] >= 2 ) ), COUNTROWS ( PerCustomer ) )
